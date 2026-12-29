@@ -116,6 +116,7 @@ function resize() {
     canvas.style.setProperty('--print-w', w / 300 + 'in');
     fitInside(canvas, canvas.parentElement, w, h, 1);
     Object.assign($('result').style, { width: canvas.style.width, height: canvas.style.height });
+    if (scene === 'finish') $('finish').style.setProperty('--photo-w', canvas.style.width);
     draw();
   }
 }
@@ -786,17 +787,32 @@ $('showDate').onclick = () => { remember(); state.showDate = !state.showDate; sy
 $('zoom').addEventListener('pointerdown', () => remember());
 $('zoom').oninput = e => { state.photos[selSlot].zoom = +e.target.value; draw(); };
 
-// 이모지에 흰 테두리와 그림자를 둘러 오려 낸 스티커처럼 만듭니다.
-function cutSticker(emoji) {
-  const S = 280, face = newCanvas(S, S), g = face.getContext('2d');
-  g.font = '190px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(emoji, S / 2, S / 2 + 10);
-  const white = newCanvas(S, S), q = white.getContext('2d');
+// 스티커 그림(stickers.js)이나 이모지에 흰 테두리와 그림자를 둘러 오려 낸 스티커처럼 만듭니다.
+async function stickerFace(name) {
+  const s = window.STICKERS.find(x => x.id === name), M = 24;
+  if (!s) {
+    const c = newCanvas(280, 280), g = c.getContext('2d');
+    g.font = '190px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(name, 140, 150);
+    return c;
+  }
+  const k = 340 / Math.max(s.w, s.h), w = Math.round(s.w * k), h = Math.round(s.h * k), img = new Image();
+  await new Promise((ok, no) => {
+    img.onload = ok; img.onerror = no;
+    img.src = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w + M * 2}" height="${h + M * 2}" viewBox="${-M / k} ${-M / k} ${s.w + M * 2 / k} ${s.h + M * 2 / k}">${s.svg}</svg>`);
+  });
+  const c = newCanvas(w + M * 2, h + M * 2);
+  c.getContext('2d').drawImage(img, 0, 0);
+  return c;
+}
+function cutSticker(face) {
+  const W = face.width, H = face.height;
+  const white = newCanvas(W, H), q = white.getContext('2d');
   for (let a = 0; a < 32; a++) q.drawImage(face, Math.cos(a * Math.PI / 16) * 11, Math.sin(a * Math.PI / 16) * 11);
   q.globalCompositeOperation = 'source-in';
-  q.fillStyle = '#fff'; q.fillRect(0, 0, S, S);
-  const out = newCanvas(S, S), o = out.getContext('2d');
+  q.fillStyle = '#fff'; q.fillRect(0, 0, W, H);
+  const out = newCanvas(W, H), o = out.getContext('2d');
   o.shadowColor = '#0005'; o.shadowBlur = 9; o.shadowOffsetY = 4;
   o.drawImage(white, 0, 0);
   o.shadowColor = '#0000';
@@ -813,16 +829,23 @@ function addItem(it) {
   syncLoupe();
   draw();
 }
-const stickerSize = () => layout().cellH * 0.42;
-for (const s of C.stickers) {
-  const img = cutSticker(s);
-  makeButton('stickers', () => addItem({ type: 'image', img, size: stickerSize(), rot: (state.items.length % 2 ? -1 : 1) * 0.12 }), img).setAttribute('aria-label', `스티커 ${s}`);
+// 긴 쪽 길이가 칸의 절반쯤 되도록 맞춥니다. 돌려주는 값은 높이입니다.
+const stickerSize = (img, big = 1) => Math.min(layout().cellW, layout().cellH) * 0.5 * big * img.height / Math.max(img.width, img.height);
+for (const name of C.stickers) {
+  const s = window.STICKERS.find(x => x.id === name), big = s?.big || 1;
+  const b = makeButton('stickers', null);
+  b.setAttribute('aria-label', `스티커 ${s?.name || name}`);
+  stickerFace(name).then(face => {
+    const img = cutSticker(face);
+    b.append(img);
+    b.onclick = () => addItem({ type: 'image', img, size: stickerSize(img, big), rot: big > 1.25 ? 0 : (state.items.length % 2 ? -1 : 1) * 0.12 });
+  }).catch(() => b.remove());
 }
 $('pickSticker').onclick = () => $('stickerFile').click();
 $('stickerFile').onchange = async e => {
   const [img] = await loadImages([...e.target.files]);
   e.target.value = '';
-  if (img) addItem({ type: 'image', img, size: stickerSize() });
+  if (img) addItem({ type: 'image', img, size: stickerSize(img) });
 };
 
 let textFont = C.fonts[0], textColor = C.textColors[0];
@@ -879,7 +902,10 @@ function pinchNow() {
 }
 function startPinch() {
   const before = drag?.moved ? drag.before : copyState();
-  if (selItem < 0 && lastItem >= 0 && lastItem < state.items.length) { selItem = lastItem; selSlot = -1; }
+  if (selItem < 0 && lastItem >= 0 && lastItem < state.items.length) {   // 고른 스티커 바깥을 짚어도 그 스티커를 계속 잡습니다.
+    if (drag?.moved && drag.mode === 'pan') state.photos[selSlot] = { ...before.photos[selSlot] };
+    selItem = lastItem; selSlot = -1;
+  }
   const it = state.items[selItem], photo = state.photos[selSlot];
   drag = it || photo ? { mode: 'pinch', before, from: pinchNow(), it: it && { ...it }, photo: photo && { ...photo } } : null;
 }
@@ -892,19 +918,21 @@ function movePinch() {
   }
 }
 
-canvas.addEventListener('pointerdown', e => {
-  if (scene !== 'decorate') return;
-  const p = point(e);
+// 사진 밖 배경도 받습니다. 한 손가락이 화면에 닿아 있으면 두 번째 손가락은 어디에 놓아도 됩니다.
+$('decorate').addEventListener('pointerdown', e => {
+  const p = point(e), onPhoto = e.target === canvas;
   if (e.isPrimary) fingers.clear();
+  if (!fingers.size && e.target.closest('.rail, .back')) return;
   if (fingers.size === 2) return;
   fingers.set(e.pointerId, p);
   canvas.setPointerCapture(e.pointerId);
   if (fingers.size === 2) { startPinch(); syncLoupe(); return draw(); }
   lastItem = selItem;
   drag = null;
+  if (!onPhoto) { drag = { mode: 'outside', at: p }; return; }
   if (selItem >= 0) {
     const it = state.items[selItem], b = itemSize(it), q = toLocal(it, p), r = px(touch ? 24 : 20);
-    if (Math.hypot(q.x + b.w / 2, q.y + b.h / 2) < r) { fingers.clear(); return removeItem(selItem); }
+    if (Math.hypot(q.x + b.w / 2, q.y + b.h / 2) < r) { drag = { mode: 'remove', at: p }; return; }
     if (Math.hypot(q.x - b.w / 2, q.y - b.h / 2) < r) {
       drag = { mode: 'transform', before: copyState(), size: it.size, rot: it.rot,
         dist: Math.hypot(p.x - it.x, p.y - it.y), angle: Math.atan2(p.y - it.y, p.x - it.x) };
@@ -928,6 +956,7 @@ canvas.addEventListener('pointermove', e => {
   if (fingers.has(e.pointerId)) fingers.set(e.pointerId, point(e));
   if (!drag) return;
   const p = point(e);
+  if (drag.at) { if (Math.hypot(p.x - drag.at.x, p.y - drag.at.y) > px(10)) drag.moved = true; return; }
   drag.moved = true;
   if (drag.mode === 'pinch') { if (fingers.size === 2) { movePinch(); syncLoupe(); } }
   else if (drag.mode === 'pan') {
@@ -945,8 +974,15 @@ canvas.addEventListener('pointermove', e => {
 });
 function endDrag(e) {
   fingers.delete(e.pointerId);
-  if (drag?.moved) remember(drag.before);
+  const done = drag;
   drag = null;
+  if (!done) return;
+  if (done.before) { if (done.moved) remember(done.before); return; }
+  if (done.moved || e.type !== 'pointerup') return;
+  if (done.mode === 'remove') return removeItem(selItem);
+  selItem = selSlot = -1;                 // 배경을 톡 누르면 선택을 풉니다.
+  syncLoupe();
+  draw();
 }
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
@@ -990,8 +1026,9 @@ function makeResult() {
   }));
   $('result').hidden = true;
   $('share').hidden = true;
-  mine.then(file => {
-    if (mine !== result) return;
+  mine.then(async file => {
+    await Promise.all(canvas.getAnimations().map(a => a.finished.catch(() => {})));   // 사진이 다 나온 뒤에
+    if (mine !== result || scene !== 'finish') return;
     URL.revokeObjectURL($('result').src);
     $('result').src = URL.createObjectURL(file);      // 휴대폰에서 길게 눌러 저장할 수 있는 그림
     $('result').hidden = !touch;

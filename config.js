@@ -4,8 +4,8 @@
 //  고친 뒤 저장하고 브라우저에서 새로고침(F5) 하세요.
 // ─────────────────────────────────────────────────────────────
 window.BOOTH = {
-  appTitle: '네 컷 사진',                          // 브라우저 탭 제목
-  headline: '여덟 번 찍고,\n네 장만 남겨요',       // 첫 화면 문구 (\n = 줄바꿈)
+  appTitle: '표토이즘',                 // 브라우저 탭 제목
+  headline: '표토이즘',                 // 첫 화면 이름 (\n = 줄바꿈)
   footerText: 'Merry Christmas',        // 사진 위쪽 가운데에 들어갈 문구
   showDate: true,                       // 사진 아래 날짜 표시
   shots: 8,                             // 촬영할 사진 수 (이 중에서 골라 담습니다)
@@ -46,7 +46,12 @@ window.BOOTH = {
     { id: 'mono',  name: '흑백',   css: 'grayscale(1) contrast(1.1)' },
   ],
 
-  stickers: ['❤️','🖤','⭐','✨','🎀','👑','😎','💬','🐻','🐰','🐶','🐱','🍒','🍓','🍀','🌷'],
+  // 스티커. stickers.js 에 있는 이름을 적습니다. '😎' 같은 이모지를 그대로 적어도 됩니다.
+  stickers: [
+    'shades', 'bow', 'bunny', 'cherry', 'cat', 'fireheart', 'whisker', 'checker',      // 하트 선글라스, 왕리본, 토끼 귀, 체리, 고양이 귀, 불꽃 하트, 고양이 수염, 체커 하트
+    'blush', 'flower', 'tiara', 'chrome', 'click', 'kkk', 'pyo', 'lips',               // 볼터치, 스마일 꽃, 티아라, 크롬 별, 찰칵!, ㅋㅋㅋ, 표토이즘, 키스
+    'butterfly', 'pixel', 'disco', 'bolt', 'gummy', 'milk', 'phone', 'sparkle',        // 나비, 픽셀 하트, 디스코볼, 번개, 곰젤리, 딸기우유, 폴더폰, 반짝이
+  ],
 
   // 인터넷에서 내려받는 글꼴(어느 기기에서나 같은 모양). 쓰지 않으려면 '' 로 두세요.
   fontCss: 'https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Jua&family=Nanum+Myeongjo:wght@700&family=Nanum+Pen+Script&display=swap',

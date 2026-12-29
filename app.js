@@ -443,7 +443,9 @@ $('enter').onclick = () => go('choose');
 
 // 첫 화면: 여덟 칸 중 네 칸이 차례로 골라집니다.
 async function playTiles() {
-  const n = slotCount(C.layouts[0]);
+  // 고른 칸에 이름을 한 글자씩 띄웁니다. 칸은 매번 달라도 왼쪽 위부터 이름대로 읽힙니다.
+  const name = [...C.headline.replace(/\s/g, '')];
+  const letters = name.length <= C.shots ? name : ['1', '2', '3', '4'];
   for (let i = 0; i < C.shots; i++) $('tiles').append(document.createElement('i'));
   const tiles = [...$('tiles').children];
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -451,9 +453,9 @@ async function playTiles() {
     if (scene === 'start') {
       for (const t of tiles) t.classList.remove('on');
       if (!still) await wait(450);
-      const order = tiles.map(t => [Math.random(), t]).sort((a, b) => a[0] - b[0]).slice(0, n);
-      for (const [i, [, t]] of order.entries()) {
-        t.textContent = i + 1;
+      const order = tiles.map(t => [Math.random(), t]).sort((a, b) => a[0] - b[0]).slice(0, letters.length).map(o => o[1]).sort((a, b) => tiles.indexOf(a) - tiles.indexOf(b));
+      for (const [i, t] of order.entries()) {
+        t.textContent = letters[i];
         t.classList.add('on');
         if (!still) await wait(420);
       }

@@ -42,7 +42,7 @@ h2 { font-size: 30px; line-height: 1.32; font-weight: 700; letter-spacing: -.035
 .intro { display: grid; gap: clamp(32px, 6vh, 56px); }
 .intro .main { width: 240px; }
 .tiles { justify-self: end; width: min(100%, 92vh); display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.tiles i { aspect-ratio: 5 / 7; padding: 10px 14px; font: 700 clamp(18px, 2vw, 28px)/1.2 var(--font); color: #fff0; background: var(--mute); transition: background .3s, color .3s; }
+.tiles i { aspect-ratio: 5 / 7; display: grid; place-items: center; font: 700 clamp(34px, 4.6vw, 76px)/1 var(--font); color: #fff0; background: var(--mute); transition: background .3s, color .3s; }
 .tiles i.on { background: var(--ink); color: #fff; }
 
 .note { justify-self: start; margin-top: -16px; font-size: 16px; color: var(--soft); text-align: left; text-decoration: underline; text-underline-offset: 4px; }

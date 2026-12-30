@@ -13,7 +13,8 @@ const freshState = () => ({
   filter: C.filters[0].id,
   footerText: C.footerText,
   showDate: C.showDate,
-  photos: [],   // 고른 사진. { shot, img, w, h, zoom, ox, oy }
+  photos: [],   // 고른 사진. { shot, pic, w, h, zoom, ox, oy }  pic.img = 얼굴을 보정한 그림
+  level: C.retouchStart,   // 얼굴 보정 세기(0~100). 네 장에 똑같이 적용합니다.
   items: [],    // 스티커·글자. { type, value|img, x, y, size, rot, color, font }
 });
 let state = freshState();
@@ -33,6 +34,7 @@ const phone = matchMedia('(max-width: 760px) and (orientation: portrait)');
 const touch = matchMedia('(pointer: coarse)').matches;
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const MAX_PHOTO = 1600;   // 사진 긴 변(px). 휴대폰 메모리가 모자라지 않게 줄입니다.
+const fillRange = input => input.style.setProperty('--p', (input.value - input.min) / (input.max - input.min));   // 손잡이 왼쪽을 채웁니다.
 const press = (box, test) => { for (const b of $(box).children) b.setAttribute('aria-pressed', !!test(b)); };
 
 function makeButton(box, onclick, ...content) {
@@ -57,13 +59,15 @@ const enter = {
   start() {},
   choose() { $('toSelect').hidden = !shots.length; drawLayouts(); },
   shoot: startCamera,
-  select() { $('previewHolder').append(canvas); buildContact(); syncPicks(); },
+  select() { $('previewHolder').append(canvas); buildContact(); syncPicks(); Retouch.load().catch(() => {}); },
+  face: openFace,
   decorate() {
     $('editHolder').append(canvas);
     $('toast').classList.remove('on');
     history.length = 0;
     $('undo').disabled = true;
     buildThemes(); buildFilters(); sync();
+    bakeFaces();
   },
   finish() { $('printHolder').prepend(canvas); saved = false; $('restart').textContent = '처음으로'; },
 };
@@ -75,11 +79,12 @@ function go(name, move = 'push') {
   if (move === 'push') window.history.pushState({ scene: name, depth: depth + 1 }, '');
   if (move === 'replace') window.history.replaceState({ scene: name, depth }, '');
   if (scene === 'shoot') stopCamera();
+  if (scene === 'face') closeFace();
   scene = name;
   selItem = selSlot = -1;
   $('loupe').hidden = true;
   document.body.dataset.scene = name;
-  $('progress').style.setProperty('--step', ['start', 'choose', 'shoot', 'select', 'decorate', 'finish'].indexOf(name));
+  $('progress').style.setProperty('--step', ['start', 'choose', 'shoot', 'select', 'face', 'decorate', 'finish'].indexOf(name));
   for (const s of document.querySelectorAll('.scene')) s.hidden = s.id !== name;
   enter[name]();
   resize();
@@ -90,7 +95,7 @@ window.history.replaceState({ scene: 'start', depth: 0 }, '');
 window.addEventListener('popstate', e => {
   let name = e.state?.scene || 'start';
   if (name === 'select' && !shots.length) name = 'choose';
-  if (['decorate', 'finish'].includes(name) && picked() < slotCount()) name = shots.length ? 'select' : 'choose';
+  if (['face', 'decorate', 'finish'].includes(name) && picked() < slotCount()) name = shots.length ? 'select' : 'choose';
   go(name, 'none');
 });
 for (const b of document.querySelectorAll('.back')) b.onclick = () => window.history.back();
@@ -110,6 +115,7 @@ function resize() {
   if (scene === 'shoot') (phone.matches ? $('finder') : $('shoot').querySelector('.rail')).prepend($('count'));
   if (scene === 'shoot') fitInside($('finder'), $('finderHolder'), l.cellW, l.cellH);
   if (scene === 'select') sizeContact();
+  if (scene === 'face') fitInside($('faceView'), $('faceHolder'), l.cellW, l.cellH);
   if (['select', 'decorate', 'finish'].includes(scene)) {
     const { w, h } = pageSize();
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -355,7 +361,7 @@ function drawPhoto(g, p, s, filter = 'none') {
   g.save();
   g.beginPath(); g.rect(s.x, s.y, s.w, s.h); g.clip();
   const r = photoRect(p, s);
-  g.drawImage(tone(p.img, filter), r.x, r.y, r.w, r.h);
+  g.drawImage(tone(p.pic.img, filter), r.x, r.y, r.w, r.h);
   g.restore();
 }
 function drawEmpty(g, s, i, figure) {
@@ -523,7 +529,7 @@ async function addFiles(files) {
   if (!images.length) return;
   const all = append ? shots.concat(images) : images;
   if (all.length > C.shots) toast(`사진은 ${C.shots}장까지 넣을 수 있어 나머지는 뺐습니다.`);
-  if (!append) state.photos = [];
+  if (!append) clearPicks();
   shots = all.slice(0, C.shots);
   saved = false;
   if (append) { buildContact(); syncPicks(); resize(); } else go('select', scene === 'shoot' ? 'replace' : 'push');
@@ -665,7 +671,7 @@ $('shutter').onclick = async () => {
   }
   shots = taken;
   saved = false;
-  state.photos = [];
+  clearPicks();
   go('select', 'replace');
 };
 for (const n of [3, 5, 10]) makeButton('timers', () => { seconds = n; press('timers', b => +b.dataset.n === n); }, `${n}초`).dataset.n = n;
@@ -679,7 +685,8 @@ $('mirror').onclick = () => setMirror(!mirrored);
 setMirror(mirrored);
 
 // ── 4. 사진 고르기 ──────────────────────────────────────────
-const makePhoto = (img, shot) => ({ shot, img, w: img.width, h: img.height, zoom: 1, ox: 0, oy: 0 });
+const clearPicks = () => { state.photos = []; };
+const makePhoto = (img, shot) => ({ shot, pic: { img }, w: img.width, h: img.height, zoom: 1, ox: 0, oy: 0 });
 
 function buildContact() {
   const l = layout();
@@ -725,11 +732,162 @@ function syncPicks() {
   $('selectMsg').textContent = n === need ? '다 골랐어요'
     : shots.length < need ? `사진이 ${need}장 있어야 해요. ${need - shots.length}장 더 넣어 주세요`
     : n ? `${need - n}장 더 골라 주세요` : `마음에 드는 ${need}장을 골라 주세요`;
-  $('toDecorate').disabled = n < need;
+  $('toFace').disabled = n < need;
 }
+$('toFace').onclick = () => go('face');
+
+// ── 5. 얼굴 보정 ────────────────────────────────────────────
+// 손잡이 하나로 네 장의 보정 세기를 함께 조절합니다.
+// 화면에서는 작게 줄인 사진으로 빠르게 보여 주고, 꾸미기로 넘어간 뒤 원래 크기로 다시 만듭니다(bakeFaces).
+const faceView = $('faceView'), level = $('faceLevel'), PREVIEW = 1000;
+const foundFaces = new WeakMap();        // 찍은 사진 → 얼굴 점들
+let facePreps = new WeakMap(), faceAt = 0, faceRun = 0, faceBusy = null, faceFailed = false, showBefore = false;
+const lookNow = () => Object.fromEntries(C.retouch.map(r => [r.id, r.max * state.level / 100]));
+const facesOf = p => foundFaces.get(shots[p.shot]);
+const isPlain = p => !state.level || !facesOf(p)?.length;
+
+function openFace() {
+  faceAt = Math.min(faceAt, slotCount() - 1);
+  const l = layout(), k = Math.min(1.8, PREVIEW / Math.max(l.cellW, l.cellH));
+  Object.assign(faceView, { width: Math.round(l.cellW * k), height: Math.round(l.cellH * k) });
+  $('facePicks').textContent = '';
+  state.photos.forEach((p, i) => makeButton('facePicks', () => { faceAt = i; syncFace(); }, newCanvas(140, 140 * l.cellH / l.cellW)).setAttribute('aria-label', `${i + 1}번째 사진 보기`));
+  state.photos.forEach((p, i) => drawFace(i));
+  syncFace();
+  faceBusy = findFaces();
+}
+function closeFace() {
+  faceRun++;
+  showBefore = false;
+  facePreps = new WeakMap();
+}
+async function findFaces() {
+  const mine = ++faceRun;
+  faceFailed = false;
+  const order = [...state.photos.keys()].sort((a, b) => (a !== faceAt) - (b !== faceAt));
+  try {
+    for (const i of order) {
+      const src = shots[state.photos[i].shot];
+      if (foundFaces.has(src)) continue;
+      $('faceMsg').textContent = '얼굴을 찾고 있어요';
+      await Retouch.load();
+      await wait(0);
+      if (mine !== faceRun) return;
+      foundFaces.set(src, await Retouch.find(src));
+      if (mine !== faceRun) return;
+      retouch(state.photos[i]);
+      drawFace(i);
+      if (i === faceAt) syncFace();
+    }
+  } catch (err) {
+    console.error(err);
+    if (mine !== faceRun) return;
+    faceFailed = true;
+  }
+  syncFace();
+  if (!faceFailed) return paintRest();
+}
+$('faceRetry').onclick = () => { faceBusy = findFaces(); };
+
+function retouch(p) {
+  const src = shots[p.shot];
+  p.pic.full = null;
+  if (isPlain(p)) { p.pic.img = src; return; }
+  let ready = facePreps.get(src);
+  if (!ready) {
+    const k = Math.min(1, PREVIEW / Math.max(src.width, src.height)), small = newCanvas(src.width * k, src.height * k);
+    small.getContext('2d').drawImage(src, 0, 0, small.width, small.height);
+    ready = Object.assign(Retouch.prepare(small, facesOf(p)), { out: newCanvas(small.width, small.height) });
+    facePreps.set(src, ready);
+  }
+  p.pic.img = Retouch.render(ready, lookNow(), ready.out);
+  toned.delete(p.pic.img);
+}
+function drawFace(i = faceAt) {
+  const p = state.photos[i], fill = c => ({ x: 0, y: 0, w: c.width, h: c.height });
+  // 화면마다 칸 크기가 달라 옮긴 거리(ox, oy)도 같은 비율로 맞춥니다.
+  const into = (c, photo) => { const k = c.width / layout().cellW; drawPhoto(c.getContext('2d'), { ...photo, ox: photo.ox * k, oy: photo.oy * k }, fill(c)); };
+  into($('facePicks').children[i].firstChild, p);
+  if (i === faceAt) into(faceView, showBefore ? { ...p, pic: { img: shots[p.shot] } } : p);
+}
+let paintWaiting = false;
+function paintSoon() {                   // 손잡이를 끄는 동안 화면 한 번에 한 번만 그립니다.
+  if (paintWaiting) return;
+  paintWaiting = true;
+  requestAnimationFrame(() => { paintWaiting = false; if (scene === 'face') { retouch(state.photos[faceAt]); drawFace(); } });
+}
+// 나머지 사진도 차례로 맞춥니다. 그동안 다시 바꾸면 처음부터 합니다.
+let restRun = 0;
+function paintRest() {
+  const mine = ++restRun;
+  return faceBusy = (async () => {
+    for (let i = 0; i < state.photos.length; i++) {
+      await wait(0);
+      if (mine !== restRun || scene !== 'face') return;
+      retouch(state.photos[i]);
+      drawFace(i);
+    }
+  })();
+}
+function syncFace() {
+  const here = facesOf(state.photos[faceAt]);
+  const searched = state.photos.every(p => facesOf(p)), any = state.photos.some(p => facesOf(p)?.length);
+  press('facePicks', b => b === $('facePicks').children[faceAt]);
+  level.value = state.level;
+  level.disabled = faceFailed || (searched && !any);
+  fillRange(level);
+  $('faceValue').textContent = state.level;
+  $('faceRetry').hidden = !faceFailed;
+  $('faceBefore').hidden = !state.level || !here?.length;
+  if (faceFailed) $('faceMsg').textContent = '얼굴 보정을 불러오지 못했어요';
+  else if (here) $('faceMsg').textContent = here.length ? '얼굴을 다듬어 주세요' : '이 사진에서는 얼굴을 찾지 못했어요';
+  drawFace();
+}
+level.oninput = () => {
+  state.level = +level.value;
+  fillRange(level);
+  $('faceValue').textContent = state.level;
+  $('faceBefore').hidden = !state.level || !facesOf(state.photos[faceAt])?.length;
+  paintSoon();
+};
+level.onchange = () => paintRest();
+// 누르고 있는 동안 원본을 보여 줍니다.
+const before = on => () => { if (showBefore !== on && scene === 'face') { showBefore = on; drawFace(); } };
+for (const el of [faceView, $('faceBefore')]) {
+  el.addEventListener('pointerdown', before(true));
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) el.addEventListener(type, before(false));
+}
+$('faceBefore').onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') before(true)(); };
+$('faceBefore').onkeyup = before(false);
 $('toDecorate').onclick = () => go('decorate');
 
-// ── 5. 꾸미기 ───────────────────────────────────────────────
+// 완성본에 쓸 원래 크기 보정. 얼굴을 아직 못 찾은 사진은 여기서 찾습니다.
+let baking = Promise.resolve(), bakeRun = 0;
+function bakeFaces() {
+  const mine = ++bakeRun;
+  return baking = (async () => {
+    for (const p of state.photos) {
+      const src = shots[p.shot], key = String(state.level);
+      if (!state.level) { p.pic.img = src; p.pic.full = null; continue; }
+      if (p.pic.full === key) continue;
+      await wait(60);                    // 그사이 손가락 조작이 끼어들 수 있게
+      if (mine !== bakeRun) return;
+      try {
+        if (!foundFaces.has(src)) foundFaces.set(src, await Retouch.find(src));
+        if (mine !== bakeRun) return;
+        if (!facesOf(p).length) { p.pic.img = src; continue; }
+        const ready = Retouch.prepare(src, facesOf(p));
+        await wait(0);
+        if (mine !== bakeRun) return;
+        p.pic.img = Retouch.render(ready, lookNow());
+        p.pic.full = key;
+      } catch (err) { console.error(err); p.pic.img = src; }
+      if (scene === 'decorate' || scene === 'finish') draw();
+    }
+  })();
+}
+
+// ── 6. 꾸미기 ───────────────────────────────────────────────
 function openTab(name) {
   for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === name);
   for (const d of document.querySelectorAll('.drawer')) d.hidden = d.dataset.tab !== name;
@@ -761,7 +919,7 @@ function buildFilters() {
   $('filters').textContent = '';
   for (const f of C.filters) {
     const c = newCanvas(320, 230);
-    drawPhoto(c.getContext('2d'), makePhoto(state.photos[0].img), { x: 0, y: 0, w: 320, h: 230 });
+    drawPhoto(c.getContext('2d'), makePhoto(state.photos[0].pic.img), { x: 0, y: 0, w: 320, h: 230 });
     makeButton('filters', choose('filter', f.id), tone(c, f.css), f.name).dataset.id = f.id;
   }
 }
@@ -776,7 +934,7 @@ function sync() {
 function syncLoupe() {
   const p = scene === 'decorate' && state.photos[selSlot];
   $('loupe').hidden = !p;
-  if (p) $('zoom').value = p.zoom;
+  if (p) { $('zoom').value = p.zoom; fillRange($('zoom')); }
 }
 let footerBefore = null;
 $('footerText').onfocus = () => { footerBefore = copyState(); };
@@ -787,7 +945,7 @@ $('footerText').oninput = e => {
 };
 $('showDate').onclick = () => { remember(); state.showDate = !state.showDate; sync(); };
 $('zoom').addEventListener('pointerdown', () => remember());
-$('zoom').oninput = e => { state.photos[selSlot].zoom = +e.target.value; draw(); };
+$('zoom').oninput = e => { state.photos[selSlot].zoom = +e.target.value; fillRange(e.target); draw(); };
 
 // 스티커 그림(stickers.js)이나 이모지에 흰 테두리와 그림자를 둘러 오려 낸 스티커처럼 만듭니다.
 async function stickerFace(name) {
@@ -1017,15 +1175,19 @@ document.addEventListener('keydown', e => {
   }
 });
 
-// ── 6. 출력 ─────────────────────────────────────────────────
+// ── 7. 출력 ─────────────────────────────────────────────────
 $('toFinish').onclick = () => go('finish');
 let result = null;   // 완성된 사진 파일
 function makeResult() {
-  const mine = result = new Promise(done => canvas.toBlob(blob => {
+  const mine = result = new Promise(async done => {
+   await baking;                         // 얼굴 보정이 원래 크기로 끝난 뒤에
+   if (scene === 'finish') draw();
+   canvas.toBlob(blob => {
     const d = new Date(), two = n => String(n).padStart(2, '0');
     const name = `${C.fileName}-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.png`;
     done(new File([blob], name, { type: 'image/png' }));
-  }));
+   });
+  });
   $('result').hidden = true;
   $('share').hidden = true;
   mine.then(async file => {
@@ -1059,7 +1221,7 @@ $('save').onclick = async () => {
   toast(touch ? '저장했어요. 갤러리나 다운로드 폴더에서 볼 수 있어요.' : '다운로드 폴더에 저장했어요.');
 };
 if (isIOS) $('save').textContent = '사진 저장·공유';
-$('print').onclick = () => { saved = true; window.print(); };
+$('print').onclick = async () => { await baking; saved = true; window.print(); };
 $('restart').onclick = () => {
   if (!saved) { saved = true; $('restart').textContent = '저장하지 않고 처음으로'; return; }
   state = freshState();

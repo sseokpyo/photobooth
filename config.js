@@ -46,6 +46,18 @@ window.BOOTH = {
     { id: 'mono',  name: '흑백',   css: 'grayscale(1) contrast(1.1)' },
   ],
 
+  // 얼굴 보정. 손잡이 하나로 네 장의 보정 세기(0~100)를 함께 조절합니다.
+  // retouchStart = 처음 세기(0 이면 보정 없이 시작), max = 세기가 100일 때 항목별 값(0~100)
+  retouchStart: 30,
+  retouch: [
+    { id: 'skin',  name: '피부 결', max: 90 },
+    { id: 'tone',  name: '피부 톤', max: 50 },
+    { id: 'eye',   name: '눈 크기', max: 50 },
+    { id: 'jaw',   name: '턱선',    max: 60 },
+    { id: 'cheek', name: '볼',      max: 30 },
+    { id: 'nose',  name: '코',      max: 30 },
+  ],
+
   // 스티커. stickers.js 에 있는 이름을 적습니다. '😎' 같은 이모지를 그대로 적어도 됩니다.
   stickers: [
     'shades', 'bow', 'bunny', 'cherry', 'cat', 'fireheart', 'whisker', 'checker',      // 하트 선글라스, 왕리본, 토끼 귀, 체리, 고양이 귀, 불꽃 하트, 고양이 수염, 체커 하트
@@ -54,7 +66,7 @@ window.BOOTH = {
   ],
 
   // 인터넷에서 내려받는 글꼴(어느 기기에서나 같은 모양). 쓰지 않으려면 '' 로 두세요.
-  fontCss: 'https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Jua&family=Nanum+Myeongjo:wght@700&family=Nanum+Pen+Script&display=swap',
+  fontCss: 'https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Instrument+Serif&family=Jua&family=Nanum+Myeongjo:wght@700&family=Nanum+Pen+Script&display=swap',
   // 글자에 쓰는 글꼴과 색. weight = 굵기(400 보통, 700 굵게)
   fonts: [
     { name: '고딕',   weight: 700, css: 'Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif' },

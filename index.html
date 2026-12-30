@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#f3f4f6">
 <meta name="format-detection" content="telephone=no">
 <meta name="description" content="뾰토이즘 네 컷 사진">
 <meta property="og:title" content="뾰토이즘">
@@ -13,7 +13,7 @@
 <link rel="icon" href="icon.png?v=3">
 <link rel="apple-touch-icon" href="icon.png?v=3">
 <title>뾰토이즘</title>
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body data-scene="start">
 
@@ -29,6 +29,7 @@
 
 <!-- 2. 모양 고르기 -->
 <section class="scene" id="choose" hidden>
+  <button class="back" data-go="start" type="button">뒤로</button>
   <div class="stage papers" id="layouts"></div>
   <aside class="rail">
     <h2 tabindex="-1">어떤 모양으로 남길까요?</h2>
@@ -47,6 +48,7 @@
   <div class="stage" id="finderHolder"><div class="finder" id="finder">
     <video id="video" autoplay playsinline muted></video>
     <div id="flash"></div>
+    <button class="flip" id="flip" type="button" hidden>카메라 전환</button>
   </div></div>
   <aside class="rail">
     <div id="count" aria-hidden="true"></div>
@@ -55,7 +57,6 @@
     <div class="fill"></div>
     <div class="options">
       <div class="choice" id="timers" role="group" aria-label="촬영 간격"></div>
-      <button class="flip" id="flip" type="button" hidden>카메라 전환</button>
       <button class="toggle" id="mirror" type="button">좌우 반전</button>
     </div>
     <button class="main" id="shutter" type="button">촬영 시작</button>
@@ -73,20 +74,41 @@
       <button id="reshoot" type="button">다시 찍기</button>
       <button id="moreFiles" type="button">사진 더 넣기</button>
     </div>
+    <button class="main" id="toFace" type="button">얼굴 보정</button>
+  </aside>
+</section>
+
+<!-- 5. 얼굴 보정 -->
+<section class="scene" id="face" hidden>
+  <button class="back" data-go="select" type="button">뒤로</button>
+  <div class="stage holder" id="faceHolder"><div class="shot">
+    <canvas id="faceView" aria-label="보정한 사진. 누르고 있으면 원본이 보입니다."></canvas>
+    <button class="chip" id="faceBefore" type="button" hidden>원본 보기</button>
+  </div></div>
+  <aside class="rail">
+    <h2 tabindex="-1" id="faceMsg" role="status"></h2>
+    <div class="picks" id="facePicks" role="group" aria-label="미리 볼 사진"></div>
+    <div class="fill"></div>
+    <div class="dial">
+      <label for="faceLevel">보정 <output id="faceValue">0</output></label>
+      <input id="faceLevel" type="range" min="0" max="100" step="1">
+      <p><span>원본</span><span>네 장에 똑같이 적용돼요</span><span>많이</span></p>
+    </div>
+    <button class="chip" id="faceRetry" type="button" hidden>다시 불러오기</button>
     <button class="main" id="toDecorate" type="button">꾸미기</button>
   </aside>
 </section>
 
-<!-- 5. 꾸미기 -->
+<!-- 6. 꾸미기 -->
 <section class="scene" id="decorate" hidden>
-  <button class="back" data-go="select" type="button">뒤로</button>
+  <button class="back" data-go="face" type="button">뒤로</button>
   <div class="stage holder" id="editHolder">
     <canvas id="canvas" tabindex="0" aria-label="완성될 사진. 사진과 스티커를 끌어서 옮길 수 있습니다."></canvas>
   </div>
   <aside class="rail">
     <div class="tabs" id="tabs" role="tablist">
       <button role="tab" type="button" data-tab="frame">프레임</button>
-      <button role="tab" type="button" data-tab="tone">보정</button>
+      <button role="tab" type="button" data-tab="tone">색감</button>
       <button role="tab" type="button" data-tab="sticker">스티커</button>
       <button role="tab" type="button" data-tab="letter">글자</button>
     </div>
@@ -112,7 +134,7 @@
   </aside>
 </section>
 
-<!-- 6. 완성 -->
+<!-- 7. 완성 -->
 <section class="scene" id="finish" hidden>
   <button class="back" data-go="decorate" type="button">뒤로</button>
   <div class="stage printer">
@@ -136,8 +158,9 @@
 <input id="file" type="file" accept="image/*" multiple hidden>
 <input id="stickerFile" type="file" accept="image/*" hidden>
 
-<script src="config.js?v=3"></script>
-<script src="stickers.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="config.js?v=5"></script>
+<script src="stickers.js?v=5"></script>
+<script src="retouch.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>

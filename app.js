@@ -1240,6 +1240,35 @@ if (inApp) {
   if (/kakao/i.test(inApp)) $('inApp').onclick = () => { location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.href); };
   else $('inApp').textContent = '카메라가 안 되면 메뉴에서 "다른 브라우저로 열기"를 눌러 주세요';
 }
+
+// ── 앱으로 설치 ─────────────────────────────────────────────
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(console.error);
+const asApp = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+let installAsk = null;                   // 안드로이드 크롬 등이 주는 설치 창
+$('install').hidden = asApp || !!inApp || !matchMedia('(pointer: coarse)').matches;
+window.addEventListener('beforeinstallprompt', e => {
+  if ($('install').hidden) return;
+  e.preventDefault();
+  installAsk = e;
+});
+window.addEventListener('appinstalled', () => { $('install').hidden = true; });
+$('install').onclick = async () => {
+  if (installAsk) {
+    const ask = installAsk;
+    installAsk = null;                   // 한 번만 쓸 수 있습니다.
+    ask.prompt();
+    if ((await ask.userChoice).outcome === 'accepted') $('install').hidden = true;
+    return;
+  }
+  const steps = isIOS
+    ? ['브라우저의 공유 버튼(네모에서 화살표가 나오는 모양)을 눌러 주세요. 안 보이면 ⋯ 안에 있어요.', '목록을 올려 "홈 화면에 추가"를 눌러 주세요.', '오른쪽 위 "추가"를 누르면 끝이에요.']
+    : ['브라우저 메뉴(⋮ 또는 ≡)를 열어 주세요.', '"홈 화면에 추가" 또는 "앱 설치"를 눌러 주세요.', '홈 화면의 뾰토이즘 아이콘으로 열어 주세요.'];
+  $('howSteps').replaceChildren(...steps.map(s => Object.assign(document.createElement('li'), { textContent: s })));
+  $('howTo').showModal();
+};
+$('howClose').onclick = () => $('howTo').close();
+$('howTo').onclick = e => { if (e.target === $('howTo')) $('howTo').close(); };   // 바깥을 눌러도 닫힙니다.
+
 if (C.fontCss) {
   const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: C.fontCss });
   link.onload = () => { askedFonts.clear(); redrawAll(); };

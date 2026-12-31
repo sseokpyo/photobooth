@@ -10,10 +10,14 @@
 <meta property="og:description" content="네 컷 사진 찍기">
 <meta property="og:url" content="https://sseokpyo.github.io/photobooth/">
 <meta property="og:image" content="https://sseokpyo.github.io/photobooth/cover.png">
-<link rel="icon" href="icon.png?v=3">
-<link rel="apple-touch-icon" href="icon.png?v=3">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="뾰토이즘">
+<link rel="icon" href="icon.png?v=4">
+<link rel="apple-touch-icon" href="icon-180.png">
 <title>뾰토이즘</title>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body data-scene="start">
 
@@ -21,7 +25,10 @@
 <section class="scene" id="start">
   <div class="intro">
     <h1 id="headline" tabindex="-1"></h1>
-    <button class="main" id="enter" type="button">시작하기</button>
+    <div class="go">
+      <button class="main" id="enter" type="button">시작하기</button>
+      <button class="sub" id="install" type="button" hidden>앱으로 설치하기</button>
+    </div>
     <button class="note" id="inApp" type="button" hidden>카메라를 쓰려면 다른 브라우저로 열기</button>
   </div>
   <div class="tiles" id="tiles" aria-hidden="true"></div>
@@ -153,14 +160,21 @@
   </aside>
 </section>
 
+<!-- 앱 설치 방법 (설치 창을 바로 띄울 수 없는 브라우저용) -->
+<dialog id="howTo" aria-labelledby="howTitle">
+  <h2 id="howTitle">홈 화면에 추가해 주세요</h2>
+  <ol id="howSteps"></ol>
+  <button class="main" id="howClose" type="button">확인</button>
+</dialog>
+
 <div class="progress" id="progress"></div>
 <div id="toast" role="status"></div>
 <input id="file" type="file" accept="image/*" multiple hidden>
 <input id="stickerFile" type="file" accept="image/*" hidden>
 
-<script src="config.js?v=5"></script>
-<script src="stickers.js?v=5"></script>
-<script src="retouch.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="config.js?v=6"></script>
+<script src="stickers.js?v=6"></script>
+<script src="retouch.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

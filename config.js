@@ -6,7 +6,7 @@
 window.BOOTH = {
   appTitle: '뾰토이즘',                 // 브라우저 탭 제목
   headline: '뾰토이즘',                 // 첫 화면 이름 (\n = 줄바꿈)
-  footerText: 'Merry Christmas',        // 사진 위쪽 가운데에 들어갈 문구
+  footerText: '뾰토이즘',               // 사진 위쪽 가운데에 들어갈 문구. 프레임에 text 가 있으면 그것을 씁니다
   showDate: true,                       // 사진 아래 날짜 표시
   shots: 8,                             // 촬영할 사진 수 (이 중에서 골라 담습니다)
   countdown: 5,                         // 촬영 간격(초): 3, 5, 10 중 하나
@@ -22,18 +22,52 @@ window.BOOTH = {
     { id: 'row4',   name: '가로 네 컷', cols: 4, rows: 1, cellW: 427, cellH: 460, gap: 10, side: 31, top: 64,  bottom: 76 },
   ],
 
-  // 프레임. bg = 바탕색, ink = 글자색
-  // decor = none(없음) | ribbon(리본) | tree(전구 트리) | snow(눈송이) | holly(호랑가시)
-  //         tartan(체크) | stripe(줄무늬)
+  // 프레임 묶음. from~to(월-일) 사이에는 '추천'에 먼저 나옵니다.
+  themeGroups: [
+    { id: 'basic',  name: '기본' },
+    { id: 'year',   name: '새해',   from: '12-26', to: '02-20' },
+    { id: 'spring', name: '봄',     from: '02-21', to: '05-31' },
+    { id: 'summer', name: '여름',   from: '06-01', to: '08-31' },
+    { id: 'autumn', name: '가을',   from: '09-01', to: '11-10' },
+    { id: 'winter', name: '겨울',   from: '11-11', to: '12-31' },
+    { id: 'party',  name: '기념일' },
+  ],
+  // 프레임. bg = 바탕색, ink = 글자색, decor = 장식(frames.js), text = 사진 위 문구({year}는 새해 숫자로 바뀝니다)
   themes: [
-    { id: 'white',  name: '화이트',     bg: '#ffffff', ink: '#111111', decor: 'none' },
-    { id: 'black',  name: '블랙',       bg: '#0e0e0e', ink: '#ffffff', decor: 'none' },
-    { id: 'ribbon', name: '리본',       bg: '#f6f2ea', ink: '#8c0f1b', decor: 'ribbon' },
-    { id: 'tree',   name: '트리',       bg: '#123c2e', ink: '#f7ecd2', decor: 'tree' },
-    { id: 'snow',   name: '눈송이',     bg: '#9db6cc', ink: '#ffffff', decor: 'snow' },
-    { id: 'cherry', name: '체리',       bg: '#b0121f', ink: '#fff1dc', decor: 'holly' },
-    { id: 'tartan', name: '타탄',       bg: '#1d4336', ink: '#fff3dc', decor: 'tartan' },
-    { id: 'stripe', name: '줄무늬',     bg: '#fffdf8', ink: '#b0121f', decor: 'stripe' },
+    { id: 'white',    group: 'basic',  name: '화이트',   bg: '#ffffff', ink: '#111111', decor: 'none' },
+    { id: 'black',    group: 'basic',  name: '블랙',     bg: '#0e0e0e', ink: '#ffffff', decor: 'none' },
+    { id: 'cream',    group: 'basic',  name: '크림',     bg: '#f3ead9', ink: '#5b4632', decor: 'none' },
+    { id: 'pink',     group: 'basic',  name: '핑크',     bg: '#f8cfd9', ink: '#8a2f4c', decor: 'none' },
+    { id: 'sky',      group: 'basic',  name: '하늘',     bg: '#c9e0f4', ink: '#234a6e', decor: 'none' },
+    { id: 'lavender', group: 'basic',  name: '라벤더',   bg: '#d8cff0', ink: '#4a3a78', decor: 'none' },
+    { id: 'check',    group: 'basic',  name: '체크',     bg: '#fff3f5', ink: '#8a2f4c', decor: 'check' },
+    { id: 'grid',     group: 'basic',  name: '모눈',     bg: '#fbfcfe', ink: '#2b4a6b', decor: 'grid' },
+    { id: 'film',     group: 'basic',  name: '필름',     bg: '#15130f', ink: '#f2b84b', decor: 'film' },
+
+    { id: 'sunrise',  group: 'year',   name: '해돋이',   bg: '#fdebd3', ink: '#7a1f1f', decor: 'sunrise', text: 'Happy New Year' },
+    { id: 'pouch',    group: 'year',   name: '복주머니', bg: '#f7dfe0', ink: '#a3182f', decor: 'pouch',   text: '새해 복 많이 받으세요' },
+    { id: 'gold',     group: 'year',   name: '골드',     bg: '#14131a', ink: '#f2d58f', decor: 'gold',    text: 'Hello {year}' },
+    { id: 'sheep',    group: 'year',   name: '아기 양',  bg: '#cfe6f5', ink: '#24506e', decor: 'sheep',   text: 'Hello {year}' },
+
+    { id: 'blossom',  group: 'spring', name: '벚꽃',     bg: '#f6d5de', ink: '#9b3557', decor: 'blossom', text: 'Spring Day' },
+    { id: 'tulip',    group: 'spring', name: '튤립',     bg: '#fbf4e2', ink: '#3f6b45', decor: 'tulip',   text: 'Hello Spring' },
+
+    { id: 'sea',      group: 'summer', name: '바다',     bg: '#d8f0f7', ink: '#0d3f63', decor: 'sea',     text: 'Summer Vacation' },
+    { id: 'melon',    group: 'summer', name: '수박',     bg: '#d5efcf', ink: '#1f6338', decor: 'melon',   text: 'Hello Summer' },
+    { id: 'lemon',    group: 'summer', name: '레몬',     bg: '#fff6cc', ink: '#6b5a10', decor: 'lemon',   text: 'Fresh Day' },
+
+    { id: 'maple',    group: 'autumn', name: '단풍',     bg: '#f5e6cf', ink: '#7a3417', decor: 'maple',   text: 'Autumn Day' },
+    { id: 'halloween',group: 'autumn', name: '할로윈',   bg: '#4b2a63', ink: '#ffd9a0', decor: 'halloween', text: 'Happy Halloween' },
+
+    { id: 'ribbon',   group: 'winter', name: '리본',     bg: '#f6f2ea', ink: '#8c0f1b', decor: 'ribbon',  text: 'Merry Christmas' },
+    { id: 'tree',     group: 'winter', name: '트리',     bg: '#123c2e', ink: '#f7ecd2', decor: 'tree',    text: 'Merry Christmas' },
+    { id: 'snow',     group: 'winter', name: '눈송이',   bg: '#9db6cc', ink: '#ffffff', decor: 'snow',    text: 'Winter Day' },
+    { id: 'cherry',   group: 'winter', name: '체리',     bg: '#b0121f', ink: '#fff1dc', decor: 'holly',   text: 'Merry Christmas' },
+    { id: 'tartan',   group: 'winter', name: '타탄',     bg: '#1d4336', ink: '#fff3dc', decor: 'tartan',  text: 'Merry Christmas' },
+    { id: 'stripe',   group: 'winter', name: '줄무늬',   bg: '#fffdf8', ink: '#b0121f', decor: 'stripe',  text: 'Merry Christmas' },
+
+    { id: 'birthday', group: 'party',  name: '생일',     bg: '#fff8ec', ink: '#b2456a', decor: 'birthday', text: 'Happy Birthday' },
+    { id: 'hearts',   group: 'party',  name: '하트',     bg: '#ffe3e9', ink: '#b3234a', decor: 'hearts',  text: 'With Love' },
   ],
 
   // 사진 보정. css 값은 CSS filter 문법입니다.

@@ -11,7 +11,7 @@ const freshState = () => ({
   layout: C.layouts[0].id,
   theme: C.themes[0].id,
   filter: C.filters[0].id,
-  footerText: C.footerText,
+  footerText: null,   // 직접 적은 사진 위 문구. null 이면 프레임에 정해 둔 문구를 씁니다.
   showDate: C.showDate,
   photos: [],   // 고른 사진. { shot, pic, w, h, zoom, ox, oy }  pic.img = 얼굴을 보정한 그림
   level: C.retouchStart,   // 얼굴 보정 세기(0~100). 네 장에 똑같이 적용합니다.
@@ -26,6 +26,8 @@ let selItem = -1, selSlot = -1, drag = null;
 const byId = (list, id) => list.find(x => x.id === id) || list[0];
 const layout = () => byId(C.layouts, state.layout);
 const theme = () => byId(C.themes, state.theme);
+const nextYear = () => { const d = new Date(); return d.getFullYear() + (d.getMonth() > 9 ? 1 : 0); };   // 11월부터는 다가오는 해
+const caption = (t = theme()) => state.footerText ?? (t.text ?? C.footerText).replace('{year}', nextYear());
 const slotCount = (l = layout()) => l.cols * l.rows;
 const picked = () => state.photos.filter(Boolean).length;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -69,7 +71,7 @@ const enter = {
     buildThemes(); buildFilters(); sync();
     bakeFaces();
   },
-  finish() { $('printHolder').prepend(canvas); saved = false; $('restart').textContent = '처음으로'; },
+  finish() { $('printHolder').prepend(canvas); saved = false; $('restart').textContent = '처음으로'; $('toClip').hidden = !canClip(); },
 };
 // 휴대폰의 뒤로 가기로도 앞 화면에 돌아가도록 화면마다 방문 기록을 남깁니다.
 // move: push(앞으로) | replace(지금 기록을 바꿈) | none(뒤로 가기로 온 경우)
@@ -246,19 +248,38 @@ const CORNER = {
   },
 };
 
+// frames.js 의 그림을 그립니다.
+const paths = new Map();
+const pathOf = d => paths.get(d) || paths.set(d, new Path2D(d)).get(d);
+function paintArt(g, list) {
+  for (const o of list) place(g, o.x || 0, o.y || 0, o.k || 1, (o.turn || 0) * Math.PI / 180, () => {
+    for (const p of o.art ? FRAMES.art[o.art] : [o]) {
+      g.save();
+      if (p.r) g.rotate(p.r * Math.PI / 180);
+      if (p.f) { g.fillStyle = p.f; g.fill(pathOf(p.d)); }
+      if (p.s) { g.strokeStyle = p.s; g.lineWidth = p.n; g.lineCap = p.n > 20 ? 'butt' : 'round'; g.lineJoin = 'round'; g.stroke(pathOf(p.d)); }
+      g.restore();
+    }
+  });
+}
+
 function drawBack(g, l, t) {
   const { w, h } = pageSize(l);
   g.save();
   g.fillStyle = t.bg;
   g.fillRect(0, 0, w, h);
   BACK[t.decor]?.(g, w, h, t);
+  if (FRAMES.back[t.decor]) paintArt(g, FRAMES.back[t.decor](w, h, l));
   g.restore();
 }
 function drawFront(g, l, t, text, showDate) {
   const { w, h } = pageSize(l);
   g.save();
   g.shadowColor = '#0005'; g.shadowBlur = 8;   // 밝은 사진 위에서도 장식이 보이게
-  CORNER[t.decor]?.(g, w, h, l, w >= 1200 && h >= 1200 ? 1.6 : Math.min(1, h / 700));
+  const u = w >= 1200 && h >= 1200 ? 1.6 : Math.min(1, h / 700), plate = FRAMES.plate.has(t.decor);
+  CORNER[t.decor]?.(g, w, h, l, u);
+  g.shadowColor = '#0000002e'; g.shadowBlur = 6;
+  if (FRAMES.front[t.decor]) paintArt(g, FRAMES.front[t.decor](w, h, l, u));
   g.restore();
 
   const label = (str, x, y, font, align) => {
@@ -266,7 +287,7 @@ function drawFront(g, l, t, text, showDate) {
     g.font = font;
     g.textAlign = align; g.textBaseline = 'middle';
     const width = g.measureText(str).width, size = parseFloat(font.match(/([\d.]+)px/)[1]);
-    if (BACK[t.decor]) {                  // 무늬 위에서는 글씨 뒤에 바탕색을 깝니다.
+    if (plate) {                  // 무늬 위에서는 글씨 뒤에 바탕색을 깝니다.
       g.fillStyle = t.bg;
       g.fillRect(align === 'left' ? x - 12 : x - width / 2 - 18, y - size * 0.75, width + (align === 'left' ? 24 : 36), size * 1.5);
     }
@@ -282,7 +303,7 @@ function drawFront(g, l, t, text, showDate) {
   }
   if (showDate) {
     const d = new Date(), two = n => String(n).padStart(2, '0');
-    const y = h - l.bottom * (t.decor === 'ribbon' ? 0.36 : 0.5), x = l.side + (BACK[t.decor] ? 12 : 0);
+    const y = h - l.bottom * (t.decor === 'ribbon' ? 0.36 : 0.5), x = l.side + (plate ? 12 : 0);
     label(`${d.getFullYear()}.${two(d.getMonth() + 1)}.${two(d.getDate())}`, x, y, `400 ${l.bottom * 0.2}px "Malgun Gothic", sans-serif`, 'left');
   }
   g.restore();
@@ -403,8 +424,10 @@ function draw(forExport = scene === 'finish') {
     if (p) drawPhoto(ctx, p, s, filter); else drawEmpty(ctx, s, i);
     if (!forExport && i === selSlot) outline(s.x, s.y, s.w, s.h);
   });
-  drawFront(ctx, layout(), theme(), state.footerText, state.showDate);
-
+  drawFront(ctx, layout(), theme(), caption(), state.showDate);
+  drawItems(ctx, !forExport);
+}
+function drawItems(ctx, marks = false) {   // marks = 선택 표시도 그릴지
   state.items.forEach((it, i) => {
     const b = itemSize(it);
     ctx.save();
@@ -418,7 +441,7 @@ function draw(forExport = scene === 'finish') {
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(it.value, 0, 0);
     }
-    if (!forExport && i === selItem) {
+    if (marks && i === selItem) {
       outline(-b.w / 2, -b.h / 2, b.w, b.h);
       handle(b.w / 2, b.h / 2, '↻');
       handle(-b.w / 2, -b.h / 2, '×');
@@ -478,7 +501,7 @@ function drawLayouts() {
     g.scale(0.5, 0.5);
     drawBack(g, l, theme());
     slots(l).forEach((s, i) => drawEmpty(g, s, i, true));
-    drawFront(g, l, theme(), state.footerText, state.showDate);
+    drawFront(g, l, theme(), caption(), state.showDate);
     makeButton('layouts', () => {
       if (state.layout !== l.id) { moveItems(l); state.layout = l.id; state.photos.length = Math.min(state.photos.length, slotCount(l)); }
       press('layouts', b => b.dataset.id === l.id);
@@ -633,10 +656,11 @@ function capture() {
   g.drawImage(video, 0, 0, c.width, c.height);
   return c;
 }
-async function countdown(mine) {
+async function countdown(mine, frames) {
   const end = performance.now() + seconds * 1000;
-  let shown = 0;
+  let shown = 0, grabAt = 0;
   while (performance.now() < end && !shootNow) {
+    if (CLIP_TYPE && performance.now() >= grabAt) { grabAt = Math.max(grabAt + 1000 / CLIP.fps, performance.now() - 40); grabFrame(frames); }
     const n = Math.ceil((end - performance.now()) / 1000);
     if (n !== shown) { shown = n; $('count').textContent = n; if (n <= 3) beep(880, 0.12); }
     await wait(40);
@@ -658,8 +682,10 @@ $('shutter').onclick = async () => {
   $('shutter').textContent = '지금 찍기';
   for (let i = 0; i < C.shots; i++) {
     $('shootMsg').textContent = `${i + 1} / ${C.shots}`;
-    if (!await countdown(mine)) return;
+    const frames = [];                   // 이 사진을 찍기 직전 장면들
+    if (!await countdown(mine, frames)) return;
     const c = capture();
+    clips.set(c, frames);
     taken.push(c);
     beep(1500, 0.05, 0.2); setTimeout(() => beep(700, 0.09, 0.2), 60);
     $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on');
@@ -902,16 +928,30 @@ for (const b of $('tabs').children) b.onclick = () => {
 openTab('frame');
 
 const choose = (key, id) => () => { if (state[key] !== id) { remember(); state[key] = id; sync(); } };
+// 프레임 묶음. '추천'은 화이트·블랙과 지금 철에 맞는 프레임입니다.
+let group = 'pick';
+const inSeason = g => {
+  const d = new Date(), now = String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  return !!g.from && (g.from <= g.to ? now >= g.from && now <= g.to : now >= g.from || now <= g.to);
+};
+const themesIn = id => {
+  if (id !== 'pick') return C.themes.filter(t => t.group === id);
+  const season = C.themeGroups.filter(inSeason).map(g => g.id);
+  return [...C.themes.slice(0, 2), ...season.flatMap(themesIn)];
+};
+for (const g of [{ id: 'pick', name: '추천' }, ...C.themeGroups])
+  makeButton('groups', () => { group = g.id; buildThemes(); sync(); $('themes').scrollLeft = 0; }, g.name).dataset.id = g.id;
 function buildThemes() {
+  press('groups', b => b.dataset.id === group);
   const l = layout(), { w, h } = pageSize(l), k = 260 / Math.min(w, 900);
   $('themes').textContent = '';
   $('themes').style.setProperty('--n', w > h ? 2 : l.cols > 1 ? 3 : 4);
-  for (const t of C.themes) {
+  for (const t of themesIn(group)) {
     const c = newCanvas(w * k, h * k), g = c.getContext('2d');
     g.scale(k, k);
     drawBack(g, l, t);
     slots(l).forEach((s, i) => drawPhoto(g, { ...state.photos[i] }, s));
-    drawFront(g, l, t, state.footerText, state.showDate);
+    drawFront(g, l, t, caption(t), state.showDate);
     makeButton('themes', choose('theme', t.id), c, t.name).dataset.id = t.id;
   }
 }
@@ -926,7 +966,7 @@ function buildFilters() {
 function sync() {
   press('themes', b => b.dataset.id === state.theme);
   press('filters', b => b.dataset.id === state.filter);
-  if (document.activeElement !== $('footerText') || $('footerText').value !== state.footerText) $('footerText').value = state.footerText;
+  if (document.activeElement !== $('footerText') || $('footerText').value !== caption()) $('footerText').value = caption();
   $('showDate').setAttribute('aria-pressed', state.showDate);
   syncLoupe();
   draw();
@@ -1178,14 +1218,16 @@ document.addEventListener('keydown', e => {
 // ── 7. 출력 ─────────────────────────────────────────────────
 $('toFinish').onclick = () => go('finish');
 let result = null;   // 완성된 사진 파일
+const fileName = ext => {
+  const d = new Date(), two = n => String(n).padStart(2, '0');
+  return `${C.fileName}-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.${ext}`;
+};
 function makeResult() {
   const mine = result = new Promise(async done => {
    await baking;                         // 얼굴 보정이 원래 크기로 끝난 뒤에
    if (scene === 'finish') draw();
    canvas.toBlob(blob => {
-    const d = new Date(), two = n => String(n).padStart(2, '0');
-    const name = `${C.fileName}-${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}.png`;
-    done(new File([blob], name, { type: 'image/png' }));
+    done(new File([blob], fileName('png'), { type: 'image/png' }));
    });
   });
   $('result').hidden = true;
@@ -1200,18 +1242,18 @@ function makeResult() {
   });
 }
 const canShare = file => !!navigator.canShare?.({ files: [file] });
-async function share() {
+async function shareFile(file) {
   try {
-    await navigator.share({ files: [await result] });
+    await navigator.share({ files: [file] });
     saved = true;
   } catch (err) {
-    if (err.name !== 'AbortError') toast('공유 창을 열지 못했어요. 사진을 길게 눌러 저장해 주세요.');
+    if (err.name !== 'AbortError') toast(file.type.startsWith('image') ? '공유 창을 열지 못했어요. 사진을 길게 눌러 저장해 주세요.' : '공유 창을 열지 못했어요.');
   }
 }
-$('share').onclick = share;
-$('save').onclick = async () => {
-  const file = await result;
-  if (isIOS && canShare(file)) return share();        // 아이폰은 공유 창의 '이미지 저장'으로 사진 앱에 들어갑니다.
+$('share').onclick = async () => shareFile(await result);
+$('save').onclick = async () => saveFile(await result);
+function saveFile(file) {
+  if (isIOS && canShare(file)) return shareFile(file);        // 아이폰은 공유 창의 '이미지 저장'으로 사진 앱에 들어갑니다.
   const a = document.createElement('a');
   a.download = file.name;
   a.href = URL.createObjectURL(file);
@@ -1219,19 +1261,134 @@ $('save').onclick = async () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   saved = true;
   toast(touch ? '저장했어요. 갤러리나 다운로드 폴더에서 볼 수 있어요.' : '다운로드 폴더에 저장했어요.');
-};
-if (isIOS) $('save').textContent = '사진 저장·공유';
+}
+if (isIOS) { $('save').textContent = '사진 저장·공유'; $('clipSave').textContent = '영상 저장·공유'; }
 $('print').onclick = async () => { await baking; saved = true; window.print(); };
 $('restart').onclick = () => {
   if (!saved) { saved = true; $('restart').textContent = '저장하지 않고 처음으로'; return; }
   state = freshState();
   shots = [];
   $('textValue').value = '';
+  group = 'pick';
   openTab('frame');
   saved = true;
   const depth = window.history.state?.depth || 0;
   if (depth) window.history.go(-depth); else go('start', 'none');
 };
+
+// ── 움직이는 네 컷 ──────────────────────────────────────────
+// 촬영 직전 몇 초를 작은 그림 여러 장으로 모아 두었다가, 네 칸이 움직이는 영상으로 만듭니다. 모두 기기 안에서 합니다.
+const CLIP = { fps: 12, frames: 29, size: 720, hold: 0.9, loops: 2 };   // hold = 마지막에 고른 사진으로 멈춰 있는 시간(초)
+const clips = new WeakMap();             // 찍은 사진 → 직전 장면들(Blob)
+const CLIP_TYPE = window.MediaRecorder && HTMLCanvasElement.prototype.captureStream
+  && ['video/mp4;codecs=avc1.42E01F', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+const canClip = () => !!CLIP_TYPE && state.photos.some(p => p && clips.get(shots[p.shot])?.length > 4);
+
+let grabber = null;
+function grabFrame(list) {               // 지금 카메라 화면을 한 장 담고, 오래된 것은 버립니다.
+  const k = Math.min(1, CLIP.size / Math.max(video.videoWidth, video.videoHeight)), w = Math.round(video.videoWidth * k), h = Math.round(video.videoHeight * k);
+  if (!w) return;
+  grabber ||= newCanvas(w, h);
+  if (grabber.width !== w || grabber.height !== h) Object.assign(grabber, { width: w, height: h });
+  const g = grabber.getContext('2d');
+  g.setTransform(mirrored ? -1 : 1, 0, 0, 1, mirrored ? w : 0, 0);
+  g.drawImage(video, 0, 0, w, h);
+  list.push(new Promise(done => grabber.toBlob(done, 'image/jpeg', 0.82)));
+  if (list.length > CLIP.frames) list.shift();
+}
+
+let clipRun = 0, clipFile = null, clipUrl = '';
+async function makeClip() {
+  const mine = ++clipRun, stop = () => mine !== clipRun, bar = $('clipBar');
+  const { w, h } = pageSize(), long = Math.max(w, h) / Math.min(w, h) > 2 ? 1248 : 1056, k = long / Math.max(w, h);
+  const view = $('clipView'), g = view.getContext('2d'), filter = byId(C.filters, state.filter).css;
+  Object.assign(view, { width: Math.round(w * k), height: Math.round(h * k) });
+  const spots = slots().map(s => ({ x: s.x * k, y: s.y * k, w: s.w * k, h: s.h * k }));
+  const cell = (p, img) => {               // 한 칸에 보이는 만큼만 잘라 색감까지 입혀 둡니다.
+    const s = spots[0], c = newCanvas(s.w, s.h);
+    drawPhoto(c.getContext('2d'), { ...p, pic: { img }, ox: p.ox * k, oy: p.oy * k }, { x: 0, y: 0, w: c.width, h: c.height });
+    return tone(c, filter);
+  };
+  await baking;
+  if (stop()) return;
+  const front = newCanvas(view.width, view.height), fg = front.getContext('2d');
+  fg.scale(k, k);
+  drawFront(fg, layout(), theme(), caption(), state.showDate);
+  drawItems(fg);
+
+  const cells = [], total = state.photos.reduce((n, p) => n + (clips.get(shots[p.shot])?.length || 0), 0);
+  let done = 0;
+  for (const p of state.photos) {
+    const list = { still: cell(p, p.pic.img), moves: [] };
+    for (const blob of await Promise.all(clips.get(shots[p.shot]) || [])) {
+      if (stop()) return;
+      done++;
+      if (!blob) continue;
+      const img = await createImageBitmap(blob);
+      list.moves.push(cell(p, img));
+      img.close();
+      bar.style.setProperty('--p', done / total * 0.4);
+    }
+    cells.push(list);
+  }
+  const paint = n => {                     // n = 몇 번째 장면인지. 다 움직이면 고른 사진을 보여 줍니다.
+    g.drawImage(background(), 0, 0, view.width, view.height);
+    cells.forEach(({ still, moves }, i) => g.drawImage(moves[n - (CLIP.frames - moves.length)] || (n < CLIP.frames && moves[0]) || still, spots[i].x, spots[i].y, spots[i].w, spots[i].h));
+    g.drawImage(front, 0, 0);
+  };
+  paint(0);
+  const stream = view.captureStream(30), rec = new MediaRecorder(stream, { mimeType: CLIP_TYPE, videoBitsPerSecond: 6e6 }), parts = [];
+  rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+  const ended = new Promise((ok, no) => { rec.onstop = ok; rec.onerror = e => no(e.error || new Error('recorder')); });
+  ended.catch(() => {});
+  rec.start();
+  const once = CLIP.frames / CLIP.fps + CLIP.hold, length = once * CLIP.loops, from = performance.now();
+  for (;;) {
+    const t = (performance.now() - from) / 1000;
+    if (stop() || t >= length || document.hidden) break;
+    paint(Math.min(CLIP.frames, Math.floor(t % once * CLIP.fps)));
+    bar.style.setProperty('--p', 0.4 + t / length * 0.6);
+    await wait(30);
+  }
+  const cut = document.hidden;
+  rec.stop();
+  await ended;
+  stream.getTracks().forEach(t => t.stop());
+  if (stop()) return;
+  if (cut || !parts.length) throw new Error('interrupted');
+  const type = CLIP_TYPE.split(';')[0];
+  return new File(parts, fileName(type.split('/')[1]), { type });
+}
+async function openClip() {
+  clipFile = null;
+  $('clip').dataset.step = 'making';
+  $('clipMsg').textContent = '영상을 만들고 있어요';
+  $('clipBar').style.setProperty('--p', 0);
+  if (!$('clip').open) $('clip').showModal();
+  const mine = clipRun + 1;
+  try {
+    const file = await makeClip();
+    if (!file) return;
+    clipFile = file;
+    URL.revokeObjectURL(clipUrl);
+    $('clipVideo').src = clipUrl = URL.createObjectURL(file);
+    $('clipVideo').play().catch(() => {});
+    $('clipShare').hidden = isIOS || !touch || !canShare(file);   // 아이폰은 '영상 저장'이 공유 창을 엽니다.
+    $('clip').dataset.step = 'done';
+    $('clipMsg').textContent = '움직이는 네 컷';
+  } catch (err) {
+    console.error(err);
+    if (mine !== clipRun) return;
+    $('clip').dataset.step = 'failed';
+    $('clipMsg').textContent = err.message === 'interrupted' ? '화면을 켜 둔 채로 다시 만들어 주세요' : '영상을 만들지 못했어요';
+  }
+}
+$('toClip').onclick = openClip;
+$('clipRetry').onclick = openClip;
+$('clipSave').onclick = () => saveFile(clipFile);
+$('clipShare').onclick = () => shareFile(clipFile);
+$('clipClose').onclick = () => $('clip').close();
+$('clip').onclose = () => { clipRun++; $('clipVideo').pause(); };
 
 // 카카오톡 같은 앱 안의 브라우저에서는 카메라와 저장이 막히는 일이 많아 바깥 브라우저로 안내합니다.
 const inApp = navigator.userAgent.match(/KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|Line\//i)?.[0];

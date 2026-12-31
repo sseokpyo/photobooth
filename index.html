@@ -17,7 +17,7 @@
 <link rel="icon" href="icon.png?v=4">
 <link rel="apple-touch-icon" href="icon-180.png">
 <title>뾰토이즘</title>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body data-scene="start">
 
@@ -120,6 +120,7 @@
       <button role="tab" type="button" data-tab="letter">글자</button>
     </div>
     <div class="drawer fill" data-tab="frame" role="tabpanel">
+      <div class="groups" id="groups" role="group" aria-label="프레임 묶음"></div>
       <div class="frames" id="themes"></div>
       <input class="line" id="footerText" type="text" maxlength="40" aria-label="사진 위 문구" placeholder="사진 위 문구">
       <button class="toggle" id="showDate" type="button">날짜 넣기</button>
@@ -156,9 +157,25 @@
       <button id="print" type="button">인쇄</button>
       <button id="restart" type="button">처음으로</button>
     </div>
-    <button class="main" id="save" type="button">사진 저장</button>
+    <div class="pair">
+      <button class="sub" id="toClip" type="button" hidden>영상 만들기</button>
+      <button class="main" id="save" type="button">사진 저장</button>
+    </div>
   </aside>
 </section>
+
+<!-- 움직이는 네 컷 -->
+<dialog id="clip" aria-labelledby="clipMsg">
+  <h2 id="clipMsg" role="status"></h2>
+  <div class="reelbox"><canvas id="clipView"></canvas><video id="clipVideo" loop muted playsinline></video></div>
+  <div class="bar" id="clipBar"></div>
+  <div class="pair">
+    <button class="sub" id="clipClose" type="button">닫기</button>
+    <button class="main" id="clipRetry" type="button">다시 만들기</button>
+    <button class="main" id="clipSave" type="button">영상 저장</button>
+  </div>
+  <button class="chip" id="clipShare" type="button">공유하기</button>
+</dialog>
 
 <!-- 앱 설치 방법 (설치 창을 바로 띄울 수 없는 브라우저용) -->
 <dialog id="howTo" aria-labelledby="howTitle">
@@ -172,9 +189,10 @@
 <input id="file" type="file" accept="image/*" multiple hidden>
 <input id="stickerFile" type="file" accept="image/*" hidden>
 
-<script src="config.js?v=6"></script>
-<script src="stickers.js?v=6"></script>
-<script src="retouch.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="config.js?v=7"></script>
+<script src="stickers.js?v=7"></script>
+<script src="frames.js?v=7"></script>
+<script src="retouch.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

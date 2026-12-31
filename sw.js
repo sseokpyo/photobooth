@@ -1,5 +1,7 @@
 // 앱처럼 설치하고, 인터넷이 없어도 열리게 합니다. 찍은 사진은 여기서 다루거나 저장하지 않습니다.
-// 화면 파일은 항상 새것을 먼저 받고, 안 되면 저장해 둔 것을 씁니다. 그래서 파일을 고쳐도 이 파일은 그대로 두면 됩니다.
+// index.html 은 새것을 먼저 받고, 안 되면 저장해 둔 것을 씁니다.
+// ?v= 가 붙은 파일은 저장해 둔 것을 먼저 써서 예전 화면과 새 프로그램이 섞이지 않게 합니다.
+// 파일을 고치면 index.html 의 ?v= 숫자를 올려 주세요. 올리지 않으면 설치한 앱에는 다음번에 열 때 반영됩니다.
 const APP = 'pyotoism-app-1';
 const BIG = 'pyotoism-face-0.10.21';     // 얼굴 보정 파일과 글꼴. face/ 를 새 버전으로 바꾸면 이 숫자도 바꾸세요.
 const HOME = new URL('./', self.location).href;
@@ -25,6 +27,7 @@ self.addEventListener('fetch', e => {
   if (url.host === 'fonts.gstatic.com' || url.href.startsWith(HOME + 'face/')) e.respondWith(savedFirst(request));
   else if (url.host === 'fonts.googleapis.com') e.respondWith(newFirst(e, new Request(url, { credentials: 'omit' }), url.href));
   else if (request.mode === 'navigate' && url.href.split(/[?#]/)[0].replace(/index\.html$/, '') === HOME) e.respondWith(newFirst(e, request, HOME));
+  else if (url.href.startsWith(HOME) && url.search.startsWith('?v=')) e.respondWith(savedThenRefresh(e, request));
   else if (url.href.startsWith(HOME) && request.mode !== 'navigate') e.respondWith(newFirst(e, request, url.href));
 });
 
@@ -34,6 +37,12 @@ async function savedFirst(request) {
   const res = await fetch(request);
   if (res.status === 200) cache.put(request.url, res.clone()).catch(() => {});   // 저장 공간이 모자라도 그대로 씁니다.
   return res;
+}
+async function savedThenRefresh(e, request) {
+  const cache = await caches.open(APP), saved = await cache.match(request.url);
+  if (!saved) return newFirst(e, request, request.url);
+  e.waitUntil(fetch(request.url, { cache: 'no-cache' }).then(res => res.status === 200 && cache.put(request.url, res)).catch(() => {}));
+  return saved;
 }
 async function newFirst(e, request, key) {
   const cache = await caches.open(APP);
